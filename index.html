@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#041522">
 <link rel="icon" href="data:,">
-<title>水族馆 · V1 原画质</title>
+<title>水族馆 · 鱼类精修</title>
 <style>/* Keep the two edges legible over the moving water; the middle stays interactive. */
 :root{
   color-scheme:dark;
@@ -180,7 +180,6 @@ h2{font-size:19px;letter-spacing:.06em;margin:0;font-weight:550}
   header{background:linear-gradient(#00111e 44%,transparent)}
   footer{background:linear-gradient(transparent,#00111e 56%)}
 }
-
 #intro progress{appearance:none;-webkit-appearance:none;width:min(52vw,228px);height:3px;margin-top:16px;border:none;background:#b3e8ef29;border-radius:5px;overflow:hidden;color:var(--foam)}
 #intro progress::-webkit-progress-bar{background:transparent}
 #intro progress::-webkit-progress-value{background:var(--foam);transition:width .22s ease}
@@ -2394,7 +2393,7 @@ function fleet(db,ground=height,random=Math.random){
        buf[k+8]=gait?gait.curve:-.115*(f.turning||0);
        buf[k+9]=gait?gait.rise:.105*(f.lifting||0);
        // Use this channel to stagger the rays’ head lobes and the dorados’ jaw motion.
-       buf[k+10]=f.id===101?7.483*f.i:f.id===8?4.337*f.i:gait?gait.fin:0;
+       buf[k+10]=f.id===101?7.483*f.i:(f.id===3||f.id===8||f.id===6||f.id===11||f.id===21||f.id===19||f.id===15||f.id===41||f.id===40||f.id===16)?4.337*f.i:gait?gait.fin:0;
        buf[k+11]=gait?gait.drive:1+.265*f.rush
     }
     for(const f of residents)residentPose(f,sec)
@@ -2459,7 +2458,7 @@ function setupFailure(e){
  info.textContent='加载失败 · '+bootPhase+'\n'+detail.slice(0,390);
  if(originalQuality&&graphicsDetails)info.textContent+='\n'+graphicsDetails;
  if(originalQuality&&!/Vulkan/i.test(graphicsDetails)&&/WebGL|着色器/.test(bootPhase)){
-   info.textContent+='\n请使用支持 WebGL 2 的浏览器，并检查图形加速设置。';
+   info.textContent+='\n请解压完整文件夹，双击「使用 Vulkan 启动.cmd」重试。';
  }
  info.style.overflowWrap='anywhere';
  info.style.userSelect='text';
@@ -2808,6 +2807,14 @@ void main(){
    }else if(style==4){
      // Both median fins push to the same side. Root height and twist
      // differ dorsally and ventrally. The trunk does not hinge with them.
+
+     if(s<.083){
+        float time=t+steer.z;
+        float a=.098*(.694*sin(time*1.963)+.306*sin(time*2.42+.472));
+        float r=(1.-smoothstep(.012,.083,s))*(1.-smoothstep(.032,.091,abs(q.z-.042)));
+        q.z+=a*r*(q.z-.042);
+        q.y-=.24*a*r*q.y;
+     }
      float h=abs(q.z),side=sign(q.z);
      float pivot=.323-.016*smoothstep(.146,.34,q.x)+(side<0.?.005:0.);
      float fan=smoothstep(.148,.185,abs(q.y))*smoothstep(-.103,.038,q.x);
@@ -2820,27 +2827,32 @@ void main(){
      q.z+=.012*fan*cos(phase+.92-4.*q.x);
      q.y-=.007*sin(phase-.31);
      q.y+=.017*smoothstep(.342,.50,q.x)*sin(phase-.86);
-   }else if(species==17&&study<.5){
-     // In the exhibit the paired opah fins drive the stroke. Apply
-     // feathering after lifting the blade; keep the shoulder attached.
-     if(kind==35){
+   }else if(species==17){
+     // Rotate both paddles about the actual diagonal attachment. Distal
+     // rays trail the shoulder. The atlas and mask share the same weights.
+     bool studyPose=study>.5;
+     if(extra.x>0.){
         float side=sign(q.y);
-        vec3 origin=vec3(-.12,.0687*side,-.065);
-        vec3 chord=vec3(.424,0.,-.906),r=q-origin;
-        float t=clamp((.907*r.x+.421*r.z+.91*side*r.y)/.24,0.,1.);
-        origin+=chord*(dot(chord,r)-(.282-.049*t)*t);
-        q-=origin;
-        float f=phase-.5*t;
-        float flap=side*(.84+.685*sin(f));
-        float sweep=side*(.289+.093*cos(f-.3));
+        float span=clamp((component-.001)/.96,0.,1.);
+        vec3 anchor=vec3(-.187,side*.090,.0015);
+        float f=phase-.42*span;
+        float flap=side*(studyPose?.069*sin(f):-1.006+.861*sin(f));
+        float sweep=side*(studyPose?.037*cos(f):.102+.105*cos(f-.39));
+        q-=anchor;
+        // Work in the frame of the inclined hinge. Applying the full
+        // rotation to the root prevents a fold in the proximal rays.
+        mat2 hinge=rot(.297);
+        q.xz=hinge*q.xz;N.xz=hinge*N.xz;
         q.yz=rot(flap)*q.yz;N.yz=rot(flap)*N.yz;
+        q.xz=transpose(hinge)*q.xz;N.xz=transpose(hinge)*N.xz;
         q.xy=rot(sweep)*q.xy;N.xy=rot(sweep)*N.xy;
-        q+=origin;
+        q+=anchor;
      }
-     float t=smoothstep(.042,.51,q.x);
-     q.y+=.021*t*sin(phase-3.2*q.x);
-     q.z-=.0047*sin(phase-.78);
-     N.xy=rot(.052*t*sin(phase-3.2*q.x))*N.xy;
+     float extent=smoothstep(.042,.51,q.x);
+     float drift=extent*sin(phase-3.2*q.x);
+     q.y+=(studyPose?.012:.021)*drift;
+     if(!studyPose)q.z-=.0047*sin(phase-.78);
+     N.xy=rot((studyPose?.030:.052)*drift)*N.xy;
    }else{
      float k=style==3?3.9:style==2?5.13:6.05;
      float base=species==39?.045:style==3?.070:style==2?.128:style==5?.082:.093;
@@ -2850,6 +2862,64 @@ void main(){
      float nose=steer.w<0.?.008*effort:.008;
      float amp=nose*(1.-s)+base*pow(s,m);
      float a=phase-k*s,der=(-nose+m*base*pow(s,m-1.))*sin(a)-amp*k*cos(a);
+
+     if(species==15||species==19){
+        bool flag=species==15;
+        float tm=t+steer.z;
+        // Match the two rest-space cuts even on the decimated model.
+        float joint=flag?.252:.254;
+        float intake=(flag?.019:.023)*(.71*sin(tm*1.65-.45)+.29*sin(tm*2.15));
+        float seam=flag?-.0053:-.0037;
+        float gate=(1.-smoothstep(seam-.0013,seam+.0014,q.z))*smoothstep(.113,.141,s);
+        float a=intake*gate*(1.-smoothstep(.172,.231,s));
+        q.xz+=a*vec2((flag?-.0047:-.0097)-q.z,s-joint);
+        N.xz=rot(a)*N.xz;
+        float p=sign(q.y);
+        float tip=smoothstep(flag?.034:.047,flag?.106:.141,abs(q.y));
+        float lean=.11*tip*sin(.519*phase-.45*tip+.084*p);
+        q.z+=.069*lean;
+        q.y+=.043*lean*p;
+        N.yz=rot(p*lean)*N.yz;
+     }
+     if(species==3&&s<.101){
+        // The labial fold stays seated and the jaw pivots below the orbit.
+        float clock=t+steer.z;
+        float gate=(1.-smoothstep(-.0037,.0013,q.z+.073+.273*s))*
+                   (1.-smoothstep(.031,.101,s));
+        float a=.022*gate*(.69*sin(1.57*clock-.45)+.31*sin(2.136*clock+.51));
+        q.xz+=a*vec2(-.102-q.z,s-.101);
+        N.xz=rot(a)*N.xz;
+     }
+     if((species==41||species==40||species==16)&&s<.085){
+        float time=t+steer.z;
+        vec4 jaw=species==41?vec4(-.027,.077,.039,1.61):
+                 species==40?vec4(-.0214,.0715,.033,1.84):vec4(-.027,.0784,.025,2.17);
+        float motion=.71*sin(jaw.w*time-.287)+.29*sin(1.273*jaw.w*time+.701);
+        float a=jaw.z*motion*(1.-smoothstep(-.006,.0008,q.z-jaw.x*s/jaw.y))*(1.-smoothstep(.32*jaw.y,jaw.y,s));
+        q.xz+=a*vec2(jaw.x-q.z,s-jaw.y);
+        N.xz=rot(a)*N.xz;
+     }
+     // The jaw rotates from the commissure. Opercular opening follows the
+     // intake with a slight lag. Both sides of the UV seam use the rest pose.
+     if(species==11&&s<.161&&uv.y<.707){
+        float time=t+steer.z;
+        float intake=.60*sin(time*1.34-.19)+.40*sin(time*1.891+.41);
+        float gate=smoothstep(.132,.203,abs(uv.y-.354))*(1.-smoothstep(.046,.161,s));
+        float a=gate*(.016+.046*intake);
+        q.xz+=a*vec2(-.042-q.z,s-.145);
+        N.xz=rot(a)*N.xz;
+     }
+     if(species==6&&s<.36){
+        float tau=t+steer.z;
+        float air=.68*sin(2.43*tau-.63)+.32*sin(1.947*tau);
+        float jaw=(1.-smoothstep(-.0725,-.0615,q.z+.199*s))*(1.-smoothstep(.042,.109,s));
+        float angle=.069*air*jaw;
+        q.xz+=angle*vec2(-.087-q.z,s-.109);
+        N.xz=rot(angle)*N.xz;
+        float arch=s-.326+.091*smoothstep(.019,.147,-q.z)+.018*smoothstep(.041,.110,q.z);
+        float edge=(1.-smoothstep(.004,.049,abs(arch+.009)))*smoothstep(.050,.087,abs(q.y));
+        q.y+=sign(q.y)*.0024*edge*(.80+.60*sin(2.43*tau-2.)+.20*sin(1.947*tau-1.41));
+     }
      if(species==8&&s<.073){
         // The lower jaw pivots at the commissure. Keep the intake open
         // and independent of the tail beat, including on the distance mesh.
@@ -2865,7 +2935,7 @@ void main(){
      float fl=extra.x/16383.;
      if(kind>=30)fl=0.;
      // A separate UV island identifies the membrane up to the last ray.
-     if(species==15&&uv.y>.46&&uv.x<.68){
+     if(species==15&&uv.y>.235&&uv.y<.496&&uv.x<.68){
         float t=smoothstep(.069,.174,q.z),a=phase*.21+q.x*9.;
         q.y+=.009*t*sin(a);
         q.z-=.019*t*(.52+.48*cos(a*.64));
@@ -2882,9 +2952,7 @@ void main(){
         float reach=species==43?.064:.034;
         q.y+=b*reach*sin(w);
         q.z+=b*reach*.53*cos(w);
-        float wing=smoothstep(.093,.18,abs(P0.y));
-        q.y+=sign(P0.y)*wing*.028*sin(phase*.76);
-        q.z+=wing*.026*cos(phase*.76);
+
      }else if(kind==35&&species==39){
         float b=smoothstep(.087,.192,abs(q.y));
         float w=phase*1.52+q.x*8.+sign(q.y)*.86;
@@ -2893,6 +2961,32 @@ void main(){
         float bend=smoothstep(.032,.183,abs(q.y))*smoothstep(.19,.51,s);
         q.y+=q.y*bend*.19*sin(phase*.76);
         q.z+=.021*bend*cos(phase*.76);
+     }
+
+     if(species==6&&fl>0.){
+        float side=sign(q.y),f=phase*.75-1.04*fl+.113*side;
+        float deploy=.25*sin(f)+.043*sin(2.*f);
+        float feather=.21*cos(f);
+        q.y+=side*fl*(.014+.046*deploy);
+        q.x-=fl*(.003+.023*deploy);
+        q.z+=fl*(.095*feather-.013);
+        N.xy=rot(side*fl*.53*deploy)*N.xy;
+        N.yz=rot(side*fl*feather)*N.yz;
+        fl=0.;
+     }
+
+     if(fl>0.&&(style==6||style==5||species==3||species==32||species==37||species==104)
+          && species!=11 && species!=6){
+        float side=sign(q.y);
+        float rate=species==39?1.52:species==1?1.71:.76;
+        float a=phase*rate+side*(species==39?.86:.19)-.67*fl;
+        float scull=fl*(.018+.007*fl);
+        q.y+=side*scull*sin(a);
+        q.z+=scull*cos(a);
+        q.x-=fl*.008*sin(a);
+        N.xy=rot(side*fl*.20*sin(a))*N.xy;
+        N.yz=rot(side*fl*.128*cos(a))*N.yz;
+        fl=0.;
      }
      if(fl<0.){float d=-fl;fl=0.;q.z+=d*d*.009*cos(phase*.53);q.x+=.005*d*d*sin(phase*.53);}
      q.y+=sign(q.y)*fl*.022*(.52+sin(phase*.75));
@@ -3652,6 +3746,17 @@ void main(){
      n=normalize(n+.074*amount*grain);
   }
   float gloss=1.;
+
+  if(species==6){
+     float detail=1.-smoothstep(.0007,.0031,length(fwidth(C)));
+     bool eyeTile=uv.y>.68 && uv.x>.796;
+     if(!eyeTile && detail>.005){
+        vec3 cells=vec3(noise(C*382.),noise(C*177.+.3),noise(C*312.+4.))-.5;
+        n=normalize(n+.119*detail*cells);
+        c.rgb*=1.+.061*detail*cells.y;
+     }
+     gloss=eyeTile?.86:uv.y>.68?.17:.35;
+  }
   if(species==11){
      // Scales on the flank are laid in offset rows. Use rest coordinates
      // so they flex with the fish; filter their relief before it aliases.
@@ -3661,7 +3766,7 @@ void main(){
                  *(1.-smoothstep(.095,.149,abs(C.z)));
      vec3 grit=vec3(noise(C*348.),noise(C*421.+.47),noise(C*591.+.1))-.5;
      float cloud=noise(C*vec3(39.,83.,60.));
-     if(kind==0&&uv.y>1440./2016.){
+     if(uv.y>.707 && uv.x>.864){gloss=.87;}else if(kind==0&&uv.y>.707){
         // Sample the ray-aligned atlas on both sides of the fin. Its
         // relief softens at distance, independently of the flank scales.
         n=normalize(n+detail*.106*grit);
@@ -3684,7 +3789,51 @@ void main(){
   }
   if(species==102||species==13||species==29||species==103||(style==0&&kind<=3))gloss=sharkSkin(c.rgb,n);
   bool pelagic=study<.5&&(species==40||species==41||species==16||species==19||species==15||species==3||species==37||species==32);
-  if(pelagic)gloss=silverSkin(c.rgb,n,V);
+  if(species==40||species==41||species==16){
+     if((uv.y<.704 && uv.x<.781)||uv.y<.54){
+        // Cross the UV join on the peduncle before fading out the metallic
+        // response. Only the free rays have the weaker membrane sheen.
+        vec3 baseNormal=n, baseDye=c.rgb;
+        float fin=smoothstep(.223,.363,C.x);
+        gloss=mix(silverSkin(c.rgb,n,V),.252,fin);
+        n=normalize(mix(n,baseNormal,fin));
+        c.rgb=mix(c.rgb,baseDye,fin);
+     }
+     else if(uv.y>.54 && uv.y<.76 && uv.x>.781 && uv.x<.890)gloss=.86;
+     else gloss=(uv.x>.781 && uv.y<.54)?.219:.271;
+  }else if(pelagic)gloss=silverSkin(c.rgb,n,V);
+
+  bool companion=style==6||(style==5&&species!=6&&species!=11)||
+                 species==3||species==32||species==37||species==104;
+  bool mirrorfish=species==3||species==32||species==37||species==34||
+                  species==7||species==9||species==35||species==25;
+  bool delicate=false, lens=false;
+  if(companion){
+     vec2 sz=vec2(textureSize(bodyTex,0));
+     float x=uv.x*sz.x-sz.x+456.;
+     lens=x>6.&&x<326.&&uv.y*sz.y<312.;
+     delicate=x>6.&&!lens;
+     if(!lens && !delicate){
+        float form=1.-smoothstep(.0009,.0031,length(fwidth(C)));
+        if(mirrorfish && kind<28 && study>.5){
+            gloss=silverSkin(c.rgb,n,V);
+            if(species==3){
+               // Silver sides, darker non-iridescent skin across the head.
+               float face=1.-smoothstep(-.35,-.22,C.x);
+               gloss*=.76-.33*face;
+               c.rgb*=mix(vec3(.94,.868,.816)*(.908+.113*face),vec3(1.),smoothstep(.092,.237,C.x));
+            }
+        }else if(form>.016 && kind<28){
+            vec3 grit=vec3(noise(C*303.),noise(C*412.+.49),noise(C*183.+.61))-.5;
+            n=normalize(n+.131*form*grit);
+            c.rgb*=1.+.091*form*grit.z;
+        }
+     }
+     if(lens)gloss=.84;
+     else if(delicate)gloss=.154;
+     else if(kind>30)gloss=.265;
+     else if(!mirrorfish)gloss=.379;
+  }
   // Cheek coordinates, shared by both sides.
   bool billfish=species==15||species==19;
   vec2 orbit=species==15?(C.xz-vec2(-.261,.0091))/vec2(.00795,.00714):
@@ -3759,13 +3908,67 @@ void main(){
   if(species==21){
      // The leathery median blades are much less glossy than the cornea.
      float blade=smoothstep(.294,.37,abs(C.z));
-     float iris=1.-smoothstep(.77,1.12,length((C.xz-vec2(-.316,.118))/vec2(.0235,.025)));
+     float iris=1.-smoothstep(.77,1.12,length((C.xz-vec2(-.317,.120))/vec2(.0283,.0296)));
      spec*=.31-.17*blade+.43*iris;
      glint*=.23-.10*blade+.57*iris;
      fres*=.46-.19*blade;
      ca*=1.-.33*blade;
   }
   float oral=0.;
+
+  if(companion){
+     if(delicate || kind>=34){
+        fres*=.228;ca*=.738;
+        spec*=.62;
+     }else if(lens){
+        vec3 echo=reflect(-V,n);
+        spec=spec*.288+.301*exp(-66.*pow(abs(echo.z-.659),2.))*smoothstep(-.83,.61,echo.x);
+        glint*=.63;fres*=.42;ca*=.54;
+     }else{
+        float nose=1.-smoothstep(-.492,-.374,C.x);
+        float jaw=1.-smoothstep(.125,.31,max(c.r,max(c.g,c.b)));
+        fres*=.54-.35*nose;ca*=.872-.33*nose;
+        spec*=(.83-.52*nose)*(1.-.67*jaw);
+        glint*=1.-nose*.72;
+        oral=max(oral,nose*jaw*.85);
+        if(species==3){
+           float face=1.-smoothstep(-.368,-.19,C.x);
+           fres*=.8-.53*face;
+           ca*=.92-.22*face;
+           spec*=.89-.42*face;
+           glint*=.88-.34*face;
+        }
+     }
+  }
+
+  if(species==11 && uv.y<.707){
+     oral=1.-smoothstep(.093,.149,uv.x);
+     spec*=1.-oral;fres*=1.-oral;glint*=1.-oral;
+  }
+  if(species==21 && uv.x>.505 && uv.y<.768){
+     oral=1.-smoothstep(.550,.577,uv.x);
+     spec*=1.-oral;fres*=1.-oral;glint*=1.-oral;
+  }
+  if(species==41||species==40||species==16){
+     if(uv.x<.782 && uv.y<.705){
+        oral=1.-smoothstep(.047,.067,uv.x);
+        spec*=1.-oral;glint*=1.-oral;fres*=1.-oral;
+        ca*=.80+.20*smoothstep(.055,.20,C.x);
+     }else if(uv.x>.782 && uv.y<.54){
+        float web=smoothstep(.223,.364,C.x);
+        spec*=1.-.61*web;glint*=1.-.56*web;fres*=1.-.59*web;ca*=1.-.25*web;
+     }else if(uv.y>.71){
+        spec*=.55;glint*=.46;fres*=.63;
+     }
+  }
+  if(species==6){
+     bool eyeTile=uv.y>.68&&uv.x>.796;
+     if(!eyeTile){
+        oral=uv.y<.68?1.-smoothstep(.046,.071,uv.x):0.;
+        fres*=.42;ca*=.81;
+        spec*=1.-oral;glint*=1.-oral;
+     }
+  }
   if(species==8 && kind==0){
      // Occlude highlights and surface glints inside the jaw.
      oral=1.-smoothstep(185.,286.,4096.*uv.x);
@@ -3798,7 +4001,7 @@ void main(){
      c.rgb*=1.-.094*smoothstep(.68,.96,c.r);
   }
   if(billfish){
-     bool body=species==19||uv.y<.46||(uv.x>.68&&uv.x<.775&&uv.y<.76);
+     bool body=species==19||uv.y<.235||uv.y>.724;
      float silver=body?smoothstep(.122,.51,c.r):0.;
      float pearly=pow(1.-clamp(dot(n,V),0.,1.),1.6);
      c.rgb+=silver*pearly*vec3(-.047,.02,.068);
@@ -3831,6 +4034,25 @@ void main(){
      b*=.811+(.235*skyPatch+.149*sunbeam.g)*(.23+.77*sh);
      b+=vec3(.26,.7,.85)*(.064+.169*ca)*sky*skyPatch*sh*fres;
   }
+
+  if((species==40||species==41||species==16) && uv.y<.701 && uv.x<.781){
+     // A long silvery shoulder glint follows the reflecting plane. Its
+     // angle shifts over the jaw plates and the slender side of the fish.
+     float film=smoothstep(.27,.64,min(c.g,c.r+.19))*(1.-oral);
+     float wash=noise(C*vec3(18.,32.,65.))-.5;
+     float glimmer=reflect(-V,n).z+.109*wash;
+     float strip=exp(-19.*(glimmer-.43)*(glimmer-.43));
+     float plate=exp(-47.*(glimmer-.10)*(glimmer-.10));
+     float side=smoothstep(-.46,-.284,C.x)*(1.-smoothstep(.059,.20,C.x));
+     float shoulder=exp(-124.*(C.x+.229)*(C.x+.229));
+     float knuckle=exp(-279.*(C.x+.318)*(C.x+.318));
+     float flank=(species==41?.094:species==40?.068:.062)*strip+.041*plate;
+     flank+=(.096*shoulder+.063*knuckle)*exp(-13.*(glimmer-.24)*(glimmer-.24));
+     float soft=flank*film*(1.-smoothstep(.079,.199,C.x))*(.71+.48*side)*(.39+.61*sh);
+     b+=vec3(1.12,1.07,.96)*soft*(.94+.54*wash);
+     vec3 bounce=species==41?vec3(.086,.051,.026):species==40?vec3(.064,.058,.041):vec3(.052,.047,.044);
+     b+=bounce*film*(1.-smoothstep(.071,.20,C.x))*(1.-smoothstep(-.077,-.017,C.z));
+  }
   b=mix(b,c.rgb*vec3(.76,.81,.86)*(1.-.58*occlusion),.77*oral);
   b*=h;
   if(species==13&&C.x<-.405&&c.r<.138)b*=.66;
@@ -3845,7 +4067,7 @@ void main(){
      float cavity=smoothstep(.043,.052,x)*(1.-smoothstep(.108,.137,x));
      b*=1.-.25*cavity*gums;
   }
-  if(species==101||species==102||species==40||species==41||style==0||pelagic){
+  if(species==101||species==102||species==40||species==41||species==16||species==6||mirrorfish||style==0||pelagic){
      // Keep the white belly, wing markings and silver spines below clipping.
      vec3 hot=max(vec3(0.),b-.695);
      b=b-hot+.221*(1.-exp(-hot/.221));
@@ -3969,7 +4191,7 @@ function edgePrograms({g,prog,releaseShaders}){
      if(g.isContextLost())throw Error('图形上下文已丢失。');
      document.documentElement.dataset.renderer=layout;
      document.documentElement.dataset.backend=backend;
-     document.title='水族馆 · V1 原画质 · '+backend;
+     document.title='水族馆 · 鱼类精修 · '+backend;
      return programs
    }catch(e){
      releaseShaders(true);
@@ -4235,7 +4457,8 @@ function controls(flow,draw,ratio,bed){
  const advance=exhibitionClock(flow);
  let studyTime=0;
  addEventListener('visibilitychange',()=>{then=0;dirty=true});
- function resetCam(){endDrag();pan.x=pan.z=0;yaw=0;elev=0;zoom=homeZoom(mode);dirty=reset=true}
+ let plateView=null;
+ function resetCam(){plateView=null;endDrag();pan.x=pan.z=0;yaw=0;elev=0;zoom=homeZoom(mode);dirty=reset=true}
  function side(close=true){
    const restore=close&&$('shelf').contains(document.activeElement);
    $('shelf').hidden=close;$('book').setAttribute('aria-expanded',!close);
@@ -4368,7 +4591,7 @@ function controls(flow,draw,ratio,bed){
          pan.z+=dy*scale*(mode===1?.58:1)
       }else{
          yaw+=dx*(mode===0?2.8:5)/canvas.clientWidth;
-         const home=mode===5?focus.frame[1]:0;
+         const home=mode===5?(plateView?plateView[1]*pi/180:focus.frame[1]):0;
          elev=cut(elev+dy*(exterior()?1.74:3.1)/canvas.clientHeight,-1.56-home,1.56-home)
       }
       if(exterior())limitDrag()
@@ -4437,9 +4660,19 @@ function controls(flow,draw,ratio,bed){
      return {eye:[0,-13,0],target:[0,0,0],zoom:measure.zoom,measure}
    }else{
      const g=guideFrame(focus,A,canvas.clientWidth,canvas.clientHeight);
-     target=[0,0,0];ang=g.ang;el=g.el;D=11.04;F=g.F;
      const align=exp(-1.45*(yaw*yaw+elev*elev));
-     framing=[g.sx*align,.086+(g.sy-.086)*align]
+     if(plateView){
+        const [a,b,d,h,x,z,cx,cy]=plateView;
+        // Fit the pair of pectorals on a phone and preserve the lower label.
+        const axis=a===90, limit=canvas.clientHeight<530?.525:.665;
+        const fit=min(limit,A*(axis?.859:.58));
+        ang=-a*pi/180;el=b*pi/180;
+        target=[6*x*align,0,6*z*align];D=d;F=2*d*fit/(6*h);
+        framing=[cx*fit*(5/3)/A*align,.096+cy*fit*align]
+     }else{
+        target=[0,0,0];ang=g.ang;el=g.el;D=11.04;F=g.F;
+        framing=[g.sx*align,.086+(g.sy-.086)*align]
+     }
    }
    if(!pos){
       ang+=yaw;el=cut(el+elev,-1.56,1.57052);
@@ -4465,7 +4698,12 @@ function controls(flow,draw,ratio,bed){
  // position. A plain file or an unknown ID opens at the viewing window.
  const params=new URLSearchParams(location.search);
  const requested=groups.find(m=>String(m.id)===params.get('fish'));
- if(requested)select(requested);
+ if(requested){
+    select(requested);
+    const name=requested.id+'-'+params.get('pose');
+    const fixed={"6-face":[90,0,9.78,0.463487,-0.273,-0.013,0.03871,-0.00968],"6-oblique":[46.5,3.0,9.83,0.502093,-0.177,-0.013,-0.14581,-0.02054],"6-side":[0,0,17.5,0.673782,-0.01,-0.012,-0.0099,0.0165],"6-portrait":[27,1.7,10.72,0.377,-0.329,-0.006,-0.34735,0],"6-top":[0,87,18.42,0.661777,-0.01,0,-0.01411,-0.04368],"41-face":[90,0,10.87,0.359003,-0.273,0.002,-0.00368,-0.08889],"41-oblique":[46.5,3.0,9.83,0.430049,-0.197,0.002,-0.1894,-0.0773],"41-side":[0,0,17.5,0.664778,-0.01,0,-0.00602,-0.0301],"41-portrait":[27,1.7,10.72,0.255,-0.345,-0.01,-0.16093,0],"41-top":[0,87,18.42,0.681285,-0.01,0,-0.0235,0.01305],"21-face":[90,0,10.87,0.789724,-0.273,0.052,-0.00331,0],"21-oblique":[46.5,3.0,9.83,1.231882,-0.122,0.052,-0.00748,0.03742],"21-side":[0,0,17.5,1.444695,-0.01,0,-0.00545,0.0],"21-portrait":[27,1.7,10.72,0.468,-0.345,0.055,-0.48328,0],"21-top":[0,87,18.42,0.682786,-0.01,0,-0.00977,-0.00326],"8-face":[90,0,10.87,0.355386,-0.273,0.002,-0.01464,-0.04576],"8-oblique":[46.5,3.0,9.83,0.38356,-0.205,0.002,-0.13908,-0.02386],"8-side":[0,0,17.5,0.661777,-0.01,0,0.00202,-0.01008],"8-portrait":[27,1.7,10.72,0.237,-0.36,0.001,-0.21142,0],"8-top":[0,87,18.42,0.682786,-0.01,0,-0.03712,0.01303],"11-face":[90,0,10.87,0.491369,-0.273,-0.011,0.0132,0.05027],"11-oblique":[46.5,3.0,9.83,0.541799,-0.174,-0.011,-0.10991,0.02571],"11-side":[0,0,17.5,0.672281,-0.01,-0.006,-0.00397,0.01984],"11-portrait":[27,1.7,10.72,0.355,-0.323,0.002,-0.27356,0],"11-top":[0,87,18.42,0.667779,-0.01,0,0.002,-0.00666],"19-face":[90,0,10.87,0.212551,-0.273,0.003,0.0198,0],"19-oblique":[46.5,3.0,9.83,0.459297,-0.153,0.003,-0.14362,-0.11817],"19-side":[0,0,17.5,0.675283,-0.01,0,-0.02371,-0.00659],"19-portrait":[21,1.7,10.72,0.161,-0.249,0.005,-0.18,0.0],"19-top":[0,87,18.42,0.684286,-0.01,0,-0.03509,-0.00325],"15-face":[90,0,10.87,0.230098,-0.273,0.026,-0.01944,0],"15-oblique":[46.5,3.0,9.83,0.389757,-0.153,0.026,-0.03436,-0.02505],"15-side":[0,0,17.5,0.663278,-0.01,0,0.0,-0.01341],"15-portrait":[21,1.7,10.72,0.151,-0.246,0.002,-0.18,0.0],"15-top":[0,87,18.42,0.687288,-0.01,0,-0.03494,0.01941],"40-face":[90,0,10.87,0.332849,-0.273,0.002,0.02261,-0.07538],"40-oblique":[46.5,3.0,9.83,0.448908,-0.175,0.002,-0.17707,-0.07302],"40-side":[0,0,17.5,0.678284,-0.01,0,-0.01967,-0.01967],"40-portrait":[27,1.7,10.72,0.249,-0.346,-0.003,-0.16093,0],"40-top":[0,87,18.42,0.690289,-0.01,0,-0.03479,-0.01288],"3-face":[90,0,10.87,0.512565,-0.273,0.0,0.05065,0.00211],"3-oblique":[46.5,3.0,9.83,0.541799,-0.163,0.0,-0.15717,-0.00468],"3-side":[0,0,17.5,0.680943,-0.01,0,-0.02055,-0.00228],"3-portrait":[41,1.7,10.72,0.368,-0.36,0.0,-0.47712,0],"3-top":[0,87,18.42,0.683042,-0.01,0,-0.03414,-0.066],"16-face":[90,0,10.87,0.447331,-0.273,0.01,0.01639,0.05713],"16-oblique":[46.5,3.0,9.83,0.518821,-0.134,0.01,-0.07916,0.01199],"16-side":[0,0,17.5,0.673599,-0.01,0,-0.01662,-0.03231],"16-portrait":[27,1.7,10.72,0.257,-0.339,0.0,-0.1567,0],"16-top":[0,87,18.42,0.688288,-0.01,0,-0.03252,-0.01355],"17-face":[90,0,10.87,0.897194,-0.273,-0.032,-0.02429,0.02699],"17-oblique":[46.5,3.0,9.83,0.99725,-0.087,-0.032,0.02364,-0.01477],"17-side":[0,0,17.5,1.066856,-0.01,0,-0.01089,0.06582],"17-portrait":[27,1.7,10.72,0.374,-0.363,0.002,-0.43367,0],"17-top":[0,87,18.42,0.699829,-0.01,0,-0.03865,0.07108],"32-face":[90,0,10.87,0.276888,-0.273,-0.008,-0.02563,-0.0183],"32-oblique":[46.5,3.0,9.83,0.408586,-0.149,-0.008,-0.02868,-0.03073],"32-side":[0,0,17.5,0.658776,-0.01,0,0.00608,0.0],"32-portrait":[27,1.7,10.72,0.174,-0.385,0.005,-0.12209,0],"32-top":[0,87,18.42,0.672281,-0.01,0,-0.01587,0.02315],"37-face":[90,0,10.87,0.223794,-0.273,0.004,-0.02267,0.03488],"37-oblique":[46.5,3.0,9.83,0.404816,-0.166,0.004,-0.09878,0.0095],"37-side":[0,0,17.5,0.660276,-0.01,0,0.00404,0.00337],"37-portrait":[27,1.7,10.72,0.167,-0.392,0.005,-0.16481,0],"37-top":[0,87,18.42,0.672281,-0.01,0,-0.01191,0.01984],"34-face":[90,0,10.87,0.340172,-0.273,-0.004,0.0256,-0.02919],"34-oblique":[46.5,3.0,9.83,0.45459,-0.173,-0.004,-0.19442,-0.04708],"34-side":[0,0,17.5,0.678284,-0.01,0,-0.01967,0.00328],"34-portrait":[27,1.7,10.72,0.189,-0.376,0.004,-0.14151,0],"34-top":[0,87,18.42,0.675283,-0.01,0,-0.01976,-0.01317],"7-face":[90,0,10.87,0.286667,-0.273,-0.003,0.03521,-0.0051],"7-oblique":[46.5,3.0,9.83,0.42618,-0.17,-0.003,-0.13005,-0.02969],"7-side":[0,0,17.5,0.664778,-0.01,0,-0.00201,0.01003],"7-portrait":[27,1.7,10.72,0.181,-0.376,0.005,-0.09491,0],"7-top":[0,87,18.42,0.667779,-0.01,0,-0.00999,-0.01665],"35-face":[90,0,10.87,0.349281,-0.273,0.004,0.01554,0.03886],"35-oblique":[46.5,3.0,9.83,0.443188,-0.182,0.004,-0.20749,0.03936],"35-side":[0,0,17.5,0.675283,-0.01,0,-0.0158,0.00659],"35-portrait":[27,1.7,10.72,0.183,-0.38,0.006,-0.15316,0],"35-top":[0,87,18.42,0.676783,-0.01,0,-0.01774,-0.00986],"9-face":[90,0,10.87,0.393461,-0.273,-0.009,-0.00775,-0.02583],"9-oblique":[46.5,3.0,9.83,0.434029,-0.171,-0.009,-0.15709,-0.0357],"9-side":[0,0,17.5,0.66928,-0.01,0,-0.00797,0.00664],"9-portrait":[27,1.7,10.72,0.215,-0.359,-0.003,-0.13763,0],"9-top":[0,87,18.42,0.670781,-0.01,0,-0.01392,0.01657],"18-face":[90,0,10.87,0.542914,-0.273,0.004,-0.01998,0.01903],"18-oblique":[46.5,3.0,9.83,0.578023,-0.16,0.004,-0.0173,0.01153],"18-side":[0,0,17.5,0.657275,-0.01,0,0.00406,0.01015],"18-portrait":[27,1.7,10.72,0.271,-0.342,0.017,-0.192,0],"18-top":[0,87,18.42,0.684286,-0.01,0,-0.02729,0.04224],"25-face":[90,0,10.87,0.602438,-0.273,0.001,0.00572,-0.00716],"25-oblique":[46.5,3.0,9.83,0.633372,-0.172,0.001,-0.09185,-0.0164],"25-side":[0,0,17.5,0.666279,-0.01,0,-0.004,0.0],"25-portrait":[27,1.7,10.72,0.308,-0.353,0.001,-0.32016,0],"25-top":[0,87,18.42,0.673782,-0.01,0,-0.02574,-0.0066],"27-face":[90,0,10.87,0.810968,-0.273,0.0,0.012,0],"27-oblique":[46.5,3.0,9.83,1.135389,-0.101,0.0,-0.02221,0.01542],"27-side":[0,0,17.5,1.216142,-0.01,0,-0.00946,0.00315],"27-portrait":[27,1.7,10.72,0.39,-0.33,-0.06,-0.37842,0],"27-top":[0,87,18.42,0.672281,-0.01,0,-0.04366,-0.00992],"2-face":[90,0,10.87,0.631624,-0.273,-0.017,0.01614,-0.06187],"2-oblique":[46.5,3.0,9.83,0.674385,-0.146,-0.017,-0.0643,-0.07042],"2-side":[0,0,17.5,0.689211,-0.01,0,-0.00581,0.00323],"2-portrait":[27,1.7,10.72,0.356,-0.331,-0.001,-0.32793,0],"2-top":[0,87,18.42,0.658776,-0.01,0,-0.00608,-0.0135],"1-face":[90,0,10.87,0.432387,-0.273,-0.004,-0.03484,-0.01613],"1-oblique":[46.5,3.0,9.83,0.471512,-0.158,-0.004,-0.00215,-0.06808],"1-side":[0,0,17.5,0.660276,-0.01,0,0.0,0.0],"1-portrait":[27,1.7,10.72,0.331,-0.343,0.019,-0.30851,0],"1-top":[0,87,18.42,0.666043,-0.01,0,-0.00898,0.04116],"23-face":[90,0,10.87,0.615799,-0.273,-0.018,-0.00156,-0.11209],"23-oblique":[46.5,3.0,9.83,0.649255,-0.148,-0.018,-0.06773,-0.14033],"23-side":[0,0,17.5,0.706265,-0.01,0,-0.00387,-0.00323],"23-portrait":[27,1.7,10.72,0.321,-0.317,0.022,-0.22307,0],"23-top":[0,87,18.42,0.675283,-0.01,0,-0.01976,0.00988],"28-face":[90,0,10.87,0.543559,-0.273,0.004,-0.01547,0.0401],"28-oblique":[46.5,3.0,9.83,0.600316,-0.156,0.004,-0.03688,0.03688],"28-side":[0,0,17.5,0.660276,-0.01,0,0.00404,0.02694],"28-portrait":[27,1.7,10.72,0.322,-0.331,0.007,-0.26579,0],"28-top":[0,87,18.42,0.660276,-0.01,0,-0.00404,0.02357],"31-face":[90,0,10.87,0.541738,-0.273,0.004,-0.01045,0.03484],"31-oblique":[46.5,3.0,9.83,0.58626,-0.144,0.004,-0.04132,0.02191],"31-side":[0,0,17.5,0.661777,-0.01,0,0.00202,0.0],"31-portrait":[27,1.7,10.72,0.297,-0.353,0.021,-0.30851,0],"31-top":[0,87,18.42,0.664778,-0.01,0,0.00201,0.02007],"5-face":[90,0,10.87,0.625731,-0.273,0.002,-0.01321,0.02752],"5-oblique":[46.5,3.0,9.83,0.694872,-0.113,0.002,-0.00366,0.03661],"5-side":[0,0,17.5,0.748531,0.018,0,-0.00583,0.01295],"5-portrait":[27,1.7,10.72,0.343,-0.318,0.002,-0.26191,0],"5-top":[0,87,18.42,0.74173,0.018,0,-0.05846,0.02352],"26-face":[90,0,10.87,0.507313,-0.273,0.003,-0.00692,-0.01153],"26-oblique":[46.5,3.0,9.83,0.533666,-0.176,0.003,-0.05052,-0.01943],"26-side":[0,0,17.5,0.658776,-0.01,0,0.00203,-0.00338],"26-portrait":[27,1.7,10.72,0.303,-0.348,0.01,-0.28521,0],"26-top":[0,87,18.42,0.672281,-0.01,0,-0.01984,0.01654],"43-face":[90,0,10.87,0.665409,-0.273,0.014,-0.02675,0],"43-oblique":[46.5,3.0,9.83,0.933631,-0.052,0.014,0.00743,-0.08049],"43-side":[0,0,17.5,0.983814,0.111,0.057,-0.04643,-0.01857],"43-portrait":[27,1.7,10.72,0.402,-0.322,-0.045,-0.35123,0],"43-top":[0,87,18.42,0.937368,0.111,0,-0.127,0.04739],"44-face":[90,0,10.87,0.614488,-0.273,0.002,0.0163,-0.02113],"44-oblique":[46.5,3.0,9.83,0.657427,-0.157,0.002,-0.11775,-0.04432],"44-side":[0,0,17.5,0.717028,-0.01,0,-0.02121,0.0],"44-portrait":[27,1.7,10.72,0.371,-0.341,-0.027,-0.39007,0],"44-top":[0,87,18.42,0.657275,-0.01,0,-0.02436,-0.02706],"39-face":[90,0,10.87,0.535649,-0.273,-0.01,-0.01718,0.06873],"39-oblique":[46.5,3.0,9.83,0.616733,-0.141,-0.01,-0.0018,0.07491],"39-side":[0,0,17.5,0.664778,-0.01,-0.006,-0.00602,0.04682],"39-portrait":[27,1.7,10.72,0.296,-0.34,-0.021,-0.23472,0],"39-top":[0,87,18.42,0.66928,-0.01,0,-0.01993,0.0299],"104-face":[90,0,10.87,0.451302,-0.273,0.006,0.01356,-0.05086],"104-oblique":[46.5,3.0,9.83,0.502612,-0.137,0.006,0.00581,-0.05484],"104-side":[0,0,17.5,0.655774,-0.01,0,0.01017,-0.06781],"104-portrait":[27,1.7,10.72,0.227,-0.37,-0.003,-0.22695,0],"104-top":[0,87,18.42,0.675283,-0.01,0,-0.03161,-0.02963]};
+    if(Object.hasOwn(fixed,name))plateView=fixed[name]
+ }
  frame(performance.now())
  $('intro').hidden=true;
 }
@@ -4667,7 +4905,7 @@ function exhibitPrograms(prog,split=false){
 }
 // The only online dependencies are these same-origin, losslessly compressed assets.
 async function readExhibit(){
- const assets=[["reef-00-c2c3d096c5.bin",2579535],["whale-01-0761a72fdf.bin",16609518],["fish-02-2e8c3c4ba3.bin",11272041],["fish-03-fb90ea5faa.bin",10187295],["fish-04-4413c7abaf.bin",8200115],["fish-05-9f82d5794c.bin",13082982],["fish-06-b00aa86cb5.bin",10016137],["fish-07-3c4146e7f0.bin",6263822],["fish-08-287e65c410.bin",11737243],["fish-09-4f6994a7c6.bin",11834962],["fish-10-1326ed96a7.bin",10904794],["fish-11-2a27891b36.bin",11181803],["fish-12-150dc09d42.bin",11093609],["fish-13-ee8172c146.bin",11305559],["fish-14-6acea5fba2.bin",4481751]];
+ const assets=[["reef-00-c2c3d096c5.bin",2579535],["whale-01-0761a72fdf.bin",16609518],["fish-02-2e8c3c4ba3.bin",11272041],["fish-03-23438e1486.bin",9939979],["fish-04-d73403e118.bin",7071938],["fish-05-536ac2c3dc.bin",7309928],["fish-06-f4aed617c9.bin",7810412],["fish-07-3a97d57a2e.bin",8669580],["fish-08-e5a49a7660.bin",8469257],["fish-09-bc28e33391.bin",8819954],["fish-10-2b4fd82ca9.bin",8278651],["fish-11-f7fcd77139.bin",8585231]];
  if(location.protocol==='file:')throw Error('请通过网站链接访问。离线观看请使用原来的单文件版。');
  if(typeof DecompressionStream==='undefined')throw Error('请使用新版 Edge、Chrome、Safari 或 Firefox 打开。');
  const total=assets.reduce((n,a)=>n+a[1],0);
@@ -4994,7 +5232,10 @@ async function setup(){
        g.bufferSubData(g.ARRAY_BUFFER,0,m.visible,0,n*poseSize);
        let sparse=!focus&&m.lod;
        g.bindVertexArray(sparse?m.lod:m.vao);
-       g.drawElementsInstanced(g.TRIANGLES,sparse?m.farNum:m.num,m.type,0,n)
+       const closed=sparse && pass===0 && m.id!==0 && m.id!==101 && m.id!==102 && m.id!==103 && m.id!==13 && m.id!==29 || pass===0 && (m.id===17 || m.id===3);
+       if(closed)g.enable(g.CULL_FACE);
+       g.drawElementsInstanced(g.TRIANGLES,sparse?m.farNum:m.num,m.type,0,n);
+       if(closed)g.disable(g.CULL_FACE)
      }
    }
    // Keep the static depth atlas and update the moving silhouettes
