@@ -2235,7 +2235,7 @@ function createGraphics(){
  // World, fish and full-screen vertex shaders serve several render passes.
  const vertices=new Map(),programs=[];
  const samplers=['bodyTex','tailTex','topTex','wingTex','flux','noiseField','depth','reflection','occluders','irradiance','silhouette','waterMirror','galleryMirror','shelfField','shortSlope'];
- const uniforms=['eye','rt','up','fw','reference','t','lens','immersion','framing','study','mini','pass','plane','pixel','style','species','skin[0]','pal[0]','action','paneShift','galleryLens','sourceAtlas'];
+ const uniforms=['eye','rt','up','fw','reference','t','lens','immersion','framing','study','mini','pass','plane','pixel','style','species','skin[0]','pal[0]','action','paneShift','galleryLens','sourceAtlas','walkField'];
  function compile(kind,source){
    const shader=g.createShader(kind);
    if(!shader)throw Error('无法创建着色器，请检查可用显存。');
@@ -2515,21 +2515,30 @@ out vec4 color;
 // In the two dry-side views the opaque pass records how much water
 // separates this surface from the glass. Alpha 1 is always sharp.
 // This lets a person cross a distant shoal without a halo or rack focus.
-uniform bool galleryLens;
+uniform int galleryLens; // 0 standard optics, 1 window, 2 walking
 vec3 farWater(vec2 uv,vec4 first){
    float radius=action.w*(1.-first.a);
    if(radius<.5)return first.rgb;
+   // For a defocused fin against the surface, include adjacent water
+   // over the shared part of the two blur discs. Keep sharp layers out.
+   float feather=galleryLens==2?smoothstep(.045,.18,1.-first.a):0.;
    vec3 sum=first.rgb*.44;
    float weight=.44;
    vec2 unitRay=vec2(.917,.3989);
-   const int count=${lightMode?14:28};
+   int count=galleryLens==2&&action.w<5.9?9:14;
    for(int j=0;j<count;++j){
       float u=(float(j)+.425)/float(count);
-      vec4 a=textureLod(bodyTex,uv+pixel*unitRay*(sqrt(u)*radius),0.);
+      float offset=sqrt(u)*radius;
+      vec4 a=textureLod(bodyTex,uv+pixel*unitRay*offset,0.);
       // Reject nearer silhouettes, even at subpixel edges resolved by MSAA.
       // A background sample cannot make a dark foreground subject glow.
       float b=(1.-a.a)*action.w;
       float accept=smoothstep(.51,.94,b/radius)*(1.-.73*smoothstep(.8,3.6,b-radius));
+      if(feather>0.){
+         float overlap=smoothstep(.0,1.25,b+.35-offset);
+         float coverage=overlap*smoothstep(.035,.15,1.-a.a);
+         accept=max(accept,feather*.87*coverage);
+      }
       float w=accept*(1.-.64*u);
       sum+=w*a.rgb;
       weight+=w;
@@ -2544,7 +2553,7 @@ float disc(vec2 uv){
 }
 void main(){
     vec2 uv=.5+.5*q;
-    if(galleryLens){
+    if(galleryLens!=0){
        color=vec4(farWater(uv,textureLod(bodyTex,uv,0.)),1.);return;
     }
     if(immersion>.5){
@@ -3081,6 +3090,7 @@ precision highp sampler3D;
 uniform sampler3D noiseField;
 uniform highp sampler2D flux,depth,reflection,irradiance,silhouette;
 uniform vec2 pixel;
+uniform vec2 walkField; // upper water response, original distance matte scale
 in vec3 P,N,C;
 in vec2 visibilityLoss;
 // The two-sided mesh is rendered without back-face culling. At a grazing
@@ -3169,6 +3179,15 @@ float wet(vec3 p){
  // some optical distance to an animal as it swims along that boundary.
  return d*mix(submerged,1.,immersion*.42);
 }
+// Use the distance to the eye for focus and the submerged segment to
+// protect the foreground. A high fish stays in its layer as the visitor
+// turns or steps back, even though more of the sight line is in air.
+float upperWater(vec3 p,float travel){
+    vec3 ray=p-eye;
+    float rise=smoothstep(3.25,8.4,ray.z);
+    float reach=smoothstep(4.9,10.9,length(ray));
+    return walkField.x*rise*reach*smoothstep(2.3,6.8,travel);
+}
 // Weight a ray by its segment inside the water, independent of how far
 // back in the gallery the observer is standing. The outer shelves
 // recede into the blue faster than the ship and free-swimming animals.
@@ -3177,7 +3196,10 @@ float clarity(vec3 p,float distanceInWater,float outer,float strength){
     float farField=smoothstep(11.,26.,distanceInWater)*strength;
     float banks=smoothstep(20.45,22.93,max(abs(p.x),p.y));
     float interval=smoothstep(1.45,10.,distanceInWater);
-    return 1.-max(farField,banks*outer*(.09+.91*interval));
+    float base=walkField.y*max(farField,banks*outer*(.09+.91*interval));
+    // Retain the stronger falloff at the sides. Use the same field on
+    // the underside of the surface and the shoal crossing in front of it.
+    return 1.-mix(base,max(base,strength),upperWater(p,distanceInWater));
 }
 // Two low-contrast outlines behind the physical ledges. Evaluate them
 // along the view ray so they move more slowly than the foreground and
@@ -4330,7 +4352,11 @@ void main(){
      b*=1.-smoothstep(.40,.89,V.z)*loss/max(.71,peak);
   }
   float waterPath=wet(P);
-  color=vec4(finish(fog(b,P,waterPath*mix(.80,.93,immersion))),clarity(P,waterPath,0.,.63));
+  // The existing blue scatter and shafts supply the backlight. Keep the
+  // true water path for focus so the additional haze cannot blur a near fin.
+  float veil=3.8*upperWater(P,waterPath);
+  vec3 viewColor=fog(b,P,waterPath*mix(.80,.93,immersion)+veil);
+  color=vec4(finish(viewColor),clarity(P,waterPath,0.,.63));
 }
 `;
 const BG=VCOMMON+`
@@ -6553,6 +6579,7 @@ async function setup(){
    const fw=unit(sub(target,eye)),rt=cam.right||unit(cross(fw,[0,0,1])),up=cross(rt,fw);
    const dive=!focus&&(mode===2||mode===3);
    const beyondPane=dive&&eye[1]<0;
+   const walkRadius=quality===0?5.7:6.2;
    const pane=!focus&&(mode===0||mode===WALK)&&eye[1]<-.32&&
       fw[1]+(abs(rt[1])*aspect+abs(up[1]))/zoom>0;
    const reflectY=([x,y,z])=>[x,-y,z];
@@ -6577,6 +6604,11 @@ async function setup(){
      g.uniform2fv(u.framing,cam.framing||[0,0]);
      const behind=pane&&(pass===0||pass===2);
      g.uniform2f(u.paneShift,behind?glazing.thickness:0,behind?glazing.water:0);
+     if(u.walkField!==null){
+        const walking=pane&&mode===WALK&&pass===0;
+        g.uniform2f(u.walkField,walking?.68:0,
+           walking?(quality===1?2.6/walkRadius:0):1);
+     }
      const F=zoom*(bounce?mirrorScale:1);
      g.uniform2f(u.lens,F/aspect,F);
      g.uniform2f(u.pixel,pass===2?1/512:1/w,pass===2?1/512:1/screenHeight)
@@ -6799,8 +6831,10 @@ async function setup(){
       texunit(11,waterView.texture);g.generateMipmap(g.TEXTURE_2D);
       par(g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
    }else texunit(11,blank);
-   // On the highest setting use the full pixel grid for the viewing glass.
-   const capture=(quality!==0&&!mini&&!focus&&!measure&&!(quality===2&&pane))?filmGate():null;
+   // Normal walking uses the existing colour target at native profile resolution.
+   // A low-memory restart can still show the scattered light without a post pass.
+   const useLens=mode===WALK?(quality!==0||!safe):quality!==0&&!(quality===2&&pane);
+   const capture=(useLens&&!mini&&!focus&&!measure)?filmGate():null;
    if(!capture)releaseFilm();
    if(pane){
       // Only the gallery interior and the moving people are mirrored.
@@ -6834,7 +6868,7 @@ async function setup(){
          g.uniform1f(optics.u.immersion,dive?1:0);
          g.uniform2f(optics.u.lens,zoom/aspect,zoom);
          let d=len(sub(target,eye)),band=.096,aperture=14.3,limit=4.4;
-         g.uniform1i(optics.u.galleryLens,pane?1:0);
+         g.uniform1i(optics.u.galleryLens,pane?(mode===WALK?2:1):0);
          if(mode===0||mode===WALK){aperture=limit=0}
          if(mode===2){band=.17;aperture=15}
          if(mode===3){band=.21;aperture=16}
@@ -6847,7 +6881,7 @@ async function setup(){
          aperture*=.61;limit*=.53;
          // Keep the subject sharp with a gentle falloff in the distance.
          if(dive){aperture*=quality===2?.62:.80;limit*=quality===2?.65:.82}
-         if(pane)limit=mode===WALK?2.6:2.15;
+         if(pane)limit=mode===WALK?walkRadius:2.15;
          g.uniform2f(optics.u.pixel,1/w,1/screenHeight);
          g.uniform4f(optics.u.action,d,band,aperture*px,limit*px);
          g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);
