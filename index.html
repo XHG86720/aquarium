@@ -5154,9 +5154,22 @@ const lengthMass = {
   'Sphyrna zygaena': [0.00398, 3.09]
 };
 
+// Reviewed display specimens, keyed by scientific name. Each pair is
+// [total length in cm, estimated whole weight in kg]. These are individual
+// exhibit choices. At any different length, use the species relationship.
+const catalogueMassAtLength = {
+  'Epinephelus lanceolatus': [190, 160],
+  'Cheilinus undulatus': [102, 22],
+  'Platax teira': [48, 4],
+  'Balistoides conspicillum': [32.1, 0.95],
+  'Odonus niger': [29.7, 0.45],
+  'Pomacanthus imperator': [30.1, 0.84]
+};
 function massEstimates(m){
  const metres=specimenSpan(m);
  const cm=100*metres;
+ const ref=catalogueMassAtLength[m.sci];
+ if(ref&&Math.abs(cm-ref[0])<1e-6)return [ref[1]];
  const fishbase=species=>{
     const [a,b]=lengthMass[species];
     return a*cm**b/1000
@@ -5194,11 +5207,13 @@ function specimenKg(m){
 }
 // Choose the unit using the unrounded estimate, then round just once.
 const massNumber=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+const smallKgNumber=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 function exhibitMass(m){
  const kg=specimenKg(m);
  if(kg===null)return null;
  const grams=kg<1;
- return {value:massNumber.format(grams?kg*1000:kg),unit:grams?'G':'KG'}
+ const format=!grams&&kg<10?smallKgNumber:massNumber;
+ return {value:format.format(grams?kg*1000:kg),unit:grams?'G':'KG'}
 }
 
 // Metres on the catalogue ruler. The manta is displayed by disc width.
